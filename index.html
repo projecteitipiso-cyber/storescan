@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>STORE_SCAN</title>
+  <title>StockAudit — ระบบสแกนบาร์โค้ดและตรวจนับสต็อกสินค้า</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -145,8 +145,7 @@
       margin: 0;
     }
     input[type="number"] {
-  -moz-appearance: textfield;
-  appearance: textfield;
+      -moz-appearance: textfield;
     }
   </style>
 </head>
@@ -257,60 +256,51 @@
             <div id="camera-viewport-container" class="relative w-full h-48 sm:h-52 rounded-lg bg-[#141517] overflow-hidden border border-slate-800 flex items-center justify-center">
               <div id="reader" class="w-full h-full"></div>
 
-              <!-- Fullscreen Scan-IT Style HUD (Top Controls + Bottom Live Feedback) -->
+              <!-- Fullscreen Scan-IT Style HUD (Open Fullscreen Camera + Static Red Laser Line) -->
               <div id="camera-fullscreen-hud" class="hidden pointer-events-none absolute inset-0 z-20 flex-col justify-between">
                 <!-- Top Floating Bar -->
-                <div class="pointer-events-auto px-4 pt-4 pb-6 bg-gradient-to-b from-black/80 via-black/40 to-transparent flex items-center justify-between gap-3">
-                  <div class="flex items-center gap-2.5 min-w-0">
+                <div class="pointer-events-auto px-4 pt-4 pb-6 bg-gradient-to-b from-black/70 via-black/25 to-transparent flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-2 min-w-0">
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-semibold backdrop-blur-xs">
                       <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                       <span>SCANNING</span>
                     </span>
-                    <span id="camera-hud-progress" class="font-mono text-xs font-semibold text-white/90 bg-black/45 px-2.5 py-1 rounded-full border border-white/15 backdrop-blur-xs">
+                    <span id="camera-hud-progress" class="font-mono text-xs font-semibold text-white/95 bg-black/45 px-2.5 py-1 rounded-full border border-white/15 backdrop-blur-xs">
                       นับแล้ว 0 / 0
                     </span>
                   </div>
 
                   <div class="flex items-center gap-2 shrink-0">
                     <button type="button" onclick="switchCamera()" title="สลับกล้องหน้า / หลัง"
-                      class="h-10 w-10 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer">
+                      class="h-10 w-10 rounded-full bg-black/50 hover:bg-black/75 border border-white/20 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer">
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                       </svg>
                     </button>
                     <button id="hud-btn-torch" type="button" onclick="toggleTorch()" title="เปิด / ปิดไฟฉาย"
-                      class="h-10 w-10 rounded-full bg-black/55 hover:bg-black/75 border border-white/20 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer">
+                      class="h-10 w-10 rounded-full bg-black/50 hover:bg-black/75 border border-white/20 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer">
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
                       </svg>
                     </button>
-                    <button type="button" onclick="stopCamera()"
-                      class="h-10 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-lg transition-colors cursor-pointer">
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                      <span>ปิดกล้อง</span>
-                    </button>
                   </div>
                 </div>
 
-                <!-- Bottom Floating Live Feedback -->
-                <div class="px-4 pb-7 pt-8 bg-gradient-to-t from-black/85 via-black/45 to-transparent flex flex-col items-center gap-2 text-center">
-                  <div id="camera-hud-feedback" class="max-w-md w-full px-4 py-2.5 rounded-xl bg-black/60 border border-white/15 backdrop-blur-xs text-white text-xs font-medium">
+                <!-- Bottom Floating Live Feedback + Prominent Close Camera Button -->
+                <div class="pointer-events-auto px-4 pb-6 pt-8 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col items-center gap-3 text-center">
+                  <div id="camera-hud-feedback" class="max-w-md w-full px-4 py-2 rounded-xl bg-black/55 border border-white/15 backdrop-blur-xs text-white text-xs font-medium">
                     แพลนกล้องไปที่บาร์โค้ด ระบบจะอ่านและบันทึกอัตโนมัติ (ตรงยอดผ่านทันที)
                   </div>
+                  <button type="button" onclick="stopCamera()"
+                    class="max-w-md w-full h-12 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white text-sm font-bold shadow-xl transition-all cursor-pointer">
+                    ปิดกล้อง (กลับหน้าหลัก)
+                  </button>
                 </div>
               </div>
 
-              <!-- Active Laser Guide (Centered for Fullscreen) -->
-              <div id="camera-reticle" class="pointer-events-none absolute inset-0 hidden items-center justify-center z-10">
-                <div class="relative w-[84vw] max-w-[440px] h-[34vh] max-h-[240px] border border-white/25 rounded-xl shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]">
-                  <div class="absolute -top-0.5 -left-0.5 w-6 h-6 border-t-3 border-l-3 border-blue-400 rounded-tl-md"></div>
-                  <div class="absolute -top-0.5 -right-0.5 w-6 h-6 border-t-3 border-r-3 border-blue-400 rounded-tr-md"></div>
-                  <div class="absolute -bottom-0.5 -left-0.5 w-6 h-6 border-b-3 border-l-3 border-blue-400 rounded-bl-md"></div>
-                  <div class="absolute -bottom-0.5 -right-0.5 w-6 h-6 border-b-3 border-r-3 border-blue-400 rounded-br-md"></div>
-                  <div class="scanner-beam absolute left-3 right-3 h-[2px] bg-blue-400"></div>
-                </div>
+              <!-- Static Red Horizontal Laser Line (Full-screen open view, no shaded box) -->
+              <div id="camera-reticle" class="pointer-events-none absolute inset-0 hidden items-center justify-center z-10 px-4">
+                <div class="w-full h-[2.5px] bg-red-500 rounded-full shadow-[0_0_12px_rgba(239,68,68,0.95)]"></div>
               </div>
 
               <!-- Standby Camera Placeholder -->
@@ -2521,11 +2511,6 @@
 
         const scanConfig = {
           fps: 25,
-          qrbox: (vw, vh) => ({
-            width: Math.max(Math.min(Math.floor(vw * 0.85), 340), 180),
-            height: Math.max(Math.min(Math.floor(vh * 0.6), 160), 90),
-          }),
-          aspectRatio: 1.5,
           disableFlip: false,
           videoConstraints: {
             facingMode: currentFacingMode,
