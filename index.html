@@ -77,6 +77,8 @@
           <div id="pair-host-status" class="rounded-xl bg-slate-50 border border-line px-3 py-2 text-xs font-medium text-muted">
             กำลังเตรียมรหัสลับ...
           </div>
+          <div id="pair-host-clients-list" class="hidden flex-wrap items-center justify-center gap-1.5 pt-0.5"></div>
+          <p class="text-[11px] text-muted">เชื่อมมือถือหลายเครื่องพร้อมกันได้ ไม่จำกัดจำนวน (ใช้รหัส 6 หลักเดียวกันช่วยกันนับได้เลย)</p>
         </div>
 
         <!-- CLIENT PANEL (MOBILE) -->
@@ -627,7 +629,7 @@
             </div>
 
             <div class="pb-2.5 flex items-center gap-2">
-              <button type="button" onclick="clearAllData()"
+              <button id="btn-clear-all-data" type="button" onclick="clearAllData()"
                 class="h-7 px-2.5 rounded-md bg-white hover:bg-rose-50 border border-line hover:border-rose-200 text-[11px] font-medium text-muted hover:text-rose-600 transition-colors cursor-pointer">
                 ล้างข้อมูล
               </button>
@@ -3345,6 +3347,55 @@
     let hostPeer = null;
     let hostSecretCode = '';
     let hostConnectedClients = [];
+    let hostClientSeq = 0;
+
+    function pruneHostConnections() {
+      const now = Date.now();
+      const before = hostConnectedClients.length;
+      hostConnectedClients = hostConnectedClients.filter((c) => {
+        if (!c) return false;
+        if (c._saClosed) return false;
+        if (c._saOpened && !c.open) return false;
+        if (!c._saOpened && c._saCreatedAt && (now - c._saCreatedAt > 15000)) return false;
+        return true;
+      });
+      if (hostConnectedClients.length !== before) {
+        updatePairHeaderButton();
+        renderHostConnectedClientsUI();
+      }
+    }
+
+    function renderHostConnectedClientsUI() {
+      const statusEl = document.getElementById('pair-host-status');
+      const listEl = document.getElementById('pair-host-clients-list');
+      const activeCount = hostConnectedClients.length;
+
+      if (listEl) {
+        if (activeCount === 0) {
+          listEl.innerHTML = '';
+          listEl.classList.add('hidden');
+          listEl.classList.remove('flex');
+        } else {
+          listEl.classList.remove('hidden');
+          listEl.classList.add('flex');
+          listEl.innerHTML = hostConnectedClients.map((c) => {
+            const label = c._saLabel || 'มือถือ';
+            const dotClass = c.open ? 'bg-emerald-500' : 'bg-amber-400';
+            return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700"><span class="w-1.5 h-1.5 rounded-full ${dotClass}"></span>${escapeHtml(label)}</span>`;
+          }).join('');
+        }
+      }
+
+      if (statusEl && hostSecretCode) {
+        if (activeCount === 0) {
+          statusEl.className = 'rounded-xl bg-slate-50 border border-line px-3 py-2 text-xs font-medium text-muted';
+          statusEl.textContent = `พร้อมเชื่อมต่อ! นำมือถือมาสแกน QR หรือกรอกรหัส ${hostSecretCode}`;
+        } else {
+          statusEl.className = 'rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700';
+          statusEl.textContent = `เชื่อมต่อมือถืออยู่ ${activeCount} เครื่อง — ช่วยกันสแกนนับพร้อมกันเข้าคอมเครื่องนี้ได้ทันที`;
+        }
+      }
+    }
 
     let clientPeer = null;
     let remoteDataConn = null;
@@ -3356,6 +3407,7 @@
     }
 
     function broadcastSyncToClients(reason = 'sync') {
+      pruneHostConnections();
       if (!hostConnectedClients || hostConnectedClients.length === 0) return;
       const payload = {
         type: 'sync_state',
@@ -3396,6 +3448,9 @@
         playBeep('success');
         showToast(`คอมอัปโหลดไฟล์ ${connectedFileName} (${masterCatalog.length.toLocaleString()} รายการ) แล้ว`, 'success');
       } else if (msg.reason === 'cleared') {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        const searchEl = document.getElementById('table-search-input');
+        if (searchEl) searchEl.value = '';
         showToast('คอมล้างข้อมูลแล้ว ข้อมูลบนมือถือถูกล้างตามเรียบร้อย', 'warn');
       }
     }
@@ -3416,6 +3471,19 @@
           uploadInp.disabled = false;
           uploadLbl.className = 'h-9 px-3.5 rounded-lg bg-white border border-line hover:bg-slate-50 text-xs font-semibold text-ink inline-flex items-center gap-1.5 transition-colors cursor-pointer';
           uploadLbl.removeAttribute('title');
+        }
+      }
+
+      const clearBtn = document.getElementById('btn-clear-all-data');
+      if (clearBtn) {
+        if (isRemoteClientConnected) {
+          clearBtn.disabled = true;
+          clearBtn.className = 'h-7 px-2.5 rounded-md bg-slate-100 border border-line text-[11px] font-medium text-slate-400 opacity-65 cursor-not-allowed transition-colors';
+          clearBtn.title = 'กำลังเชื่อมมือถือกับคอมอยู่ สามารถกดล้างข้อมูล/คืนค่าได้ที่ฝั่งคอมเท่านั้น';
+        } else {
+          clearBtn.disabled = false;
+          clearBtn.className = 'h-7 px-2.5 rounded-md bg-white hover:bg-rose-50 border border-line hover:border-rose-200 text-[11px] font-medium text-muted hover:text-rose-600 transition-colors cursor-pointer';
+          clearBtn.removeAttribute('title');
         }
       }
 
@@ -3506,9 +3574,11 @@
         hostPeer = null;
       }
       hostConnectedClients = [];
+      hostClientSeq = 0;
       hostSecretCode = code;
       renderHostQrCode(code);
       updatePairHeaderButton();
+      renderHostConnectedClientsUI();
 
       const statusEl = document.getElementById('pair-host-status');
       if (statusEl) {
@@ -3525,16 +3595,40 @@
       });
 
       hostPeer.on('connection', (conn) => {
+        // Deduplicate if the same peer reconnects
+        if (conn.peer) {
+          const existing = hostConnectedClients.find((c) => c && c.peer === conn.peer);
+          if (existing) {
+            existing._saClosed = true;
+            try { existing.close(); } catch (e) {}
+            hostConnectedClients = hostConnectedClients.filter((c) => c !== existing);
+          }
+        }
+
+        hostClientSeq += 1;
+        conn._saLabel = `มือถือ #${hostClientSeq}`;
+        conn._saCreatedAt = Date.now();
+        conn._saOpened = Boolean(conn.open);
+        conn._saClosed = false;
+
         hostConnectedClients.push(conn);
         updatePairHeaderButton();
-        if (statusEl) {
-          statusEl.className = 'rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700';
-          statusEl.textContent = `เชื่อมต่อมือถือสำเร็จ (${hostConnectedClients.length} เครื่อง) — พร้อมรับค่าสแกนเข้าคอม`;
-        }
-        playBeep('success');
-        showToast('เชื่อมต่อมือถือสำเร็จ! พร้อมรับบาร์โค้ดจากมือถือเข้าคอม', 'success');
+        renderHostConnectedClientsUI();
+
+        const removeThisClient = () => {
+          if (conn._saClosed) return;
+          conn._saClosed = true;
+          hostConnectedClients = hostConnectedClients.filter((c) => c !== conn);
+          updatePairHeaderButton();
+          renderHostConnectedClientsUI();
+        };
 
         const sendInitialSync = () => {
+          conn._saOpened = true;
+          updatePairHeaderButton();
+          renderHostConnectedClientsUI();
+          playBeep('success');
+          showToast(`เชื่อมต่อ ${conn._saLabel} สำเร็จ! (รวม ${hostConnectedClients.length} เครื่อง)`, 'success');
           if (conn.open) {
             conn.send({
               type: 'sync_state',
@@ -3549,10 +3643,21 @@
             });
           }
         };
+
         if (conn.open) {
           sendInitialSync();
         } else {
           conn.on('open', sendInitialSync);
+        }
+
+        conn.on('error', removeThisClient);
+        if (conn.peerConnection && typeof conn.peerConnection.addEventListener === 'function') {
+          conn.peerConnection.addEventListener('connectionstatechange', () => {
+            const st = conn.peerConnection && conn.peerConnection.connectionState;
+            if (st === 'failed' || st === 'closed' || st === 'disconnected') {
+              removeThisClient();
+            }
+          });
         }
 
         conn.on('data', (payload) => {
@@ -3593,7 +3698,7 @@
               });
               const net = (Number(payload.physicalCount) || 0) + (payload.hasRequisition ? (Number(payload.requisitionQty) || 0) : 0);
               playBeep(net === found.item.expected ? 'success' : 'error');
-              showToast(`มือถือบันทึก ${found.item.fullCode} (${net.toLocaleString()} ชิ้น)`, net === found.item.expected ? 'success' : 'info');
+              showToast(`${conn._saLabel || 'มือถือ'} บันทึก ${found.item.fullCode} (${net.toLocaleString()} ชิ้น)`, net === found.item.expected ? 'success' : 'info');
               if (conn.open) {
                 conn.send({
                   type: 'ack_saved',
@@ -3606,18 +3711,7 @@
           }
         });
 
-        conn.on('close', () => {
-          hostConnectedClients = hostConnectedClients.filter((c) => c !== conn);
-          updatePairHeaderButton();
-          if (statusEl) {
-            if (hostConnectedClients.length === 0) {
-              statusEl.className = 'rounded-xl bg-slate-50 border border-line px-3 py-2 text-xs font-medium text-muted';
-              statusEl.textContent = `มือถือตัดการเชื่อมต่อแล้ว • รอรหัส ${hostSecretCode}`;
-            } else {
-              statusEl.textContent = `เชื่อมต่อมือถืออยู่ ${hostConnectedClients.length} เครื่อง`;
-            }
-          }
-        });
+        conn.on('close', removeThisClient);
       });
 
       hostPeer.on('error', (err) => {
