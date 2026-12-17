@@ -241,9 +241,8 @@
       margin: 0;
     }
     input[type="number"] {
-  -moz-appearance: textfield;
-  appearance: textfield;
-}
+      -moz-appearance: textfield;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-blue-100 selection:text-ink"
@@ -362,7 +361,7 @@
           <div class="p-4 space-y-3.5">
             <!-- Optical Camera Viewport (#141517, Expands to Fullscreen when Active) -->
             <div id="camera-viewport-container" class="relative w-full h-48 sm:h-52 rounded-lg bg-[#141517] overflow-hidden border border-slate-800 flex items-center justify-center">
-              <div id="reader" class="w-full h-full"></div>
+              <div id="reader" class="w-full h-full" onclick="triggerCameraRefocus()"></div>
 
               <!-- Fullscreen Scan-IT Style HUD (Open Fullscreen Camera + Static Red Laser Line) -->
               <div id="camera-fullscreen-hud" class="hidden pointer-events-none absolute inset-0 z-20 flex-col justify-between">
@@ -379,6 +378,10 @@
                   </div>
 
                   <div class="flex items-center gap-2 shrink-0">
+                    <button id="hud-btn-zoom" type="button" onclick="cycleCameraZoom()" title="ซูมกล้องสำหรับบาร์โค้ดขนาดเล็ก"
+                      class="h-10 px-3 rounded-full bg-black/50 hover:bg-black/75 border border-white/20 text-white font-mono text-xs font-bold flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer">
+                      1x
+                    </button>
                     <button type="button" onclick="switchCamera()" title="สลับกล้องหน้า / หลัง"
                       class="h-10 w-10 rounded-full bg-black/50 hover:bg-black/75 border border-white/20 text-white flex items-center justify-center backdrop-blur-xs transition-colors cursor-pointer">
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -811,6 +814,8 @@
     let isCameraActive = false;
     let currentFacingMode = 'environment';
     let torchEnabled = false;
+    let currentZoomLevel = 1;
+    let cameraZoomCaps = null;
     let lastCameraDecoded = '';
     let lastCameraTime = 0;
 
@@ -2741,12 +2746,12 @@
         }
 
         const scanConfig = {
-          fps: 25,
+          fps: 30,
           disableFlip: false,
           videoConstraints: {
             facingMode: currentFacingMode,
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            width: { min: 1280, ideal: 1920 },
+            height: { min: 720, ideal: 1080 },
           },
         };
 
@@ -2766,11 +2771,49 @@
           () => {}
         );
 
+        currentZoomLevel = 1;
+        cameraZoomCaps = null;
         try {
-          const track = html5QrCode.getRunningTrackSettings ? html5QrCode : null;
-          if (track && typeof html5QrCode.applyVideoConstraints === 'function') {
+          const caps = typeof html5QrCode.getRunningTrackCameraCapabilities === 'function'
+            ? html5QrCode.getRunningTrackCameraCapabilities()
+            : null;
+          const zoomFeature = caps && typeof caps.zoomFeature === 'function' ? caps.zoomFeature() : null;
+          if (zoomFeature && zoomFeature.isSupported()) {
+            cameraZoomCaps = {
+              min: Number(zoomFeature.min()) || 1,
+              max: Number(zoomFeature.max()) || 3,
+              step: Number(zoomFeature.step()) || 0.1,
+              apply: (v) => zoomFeature.apply(v),
+            };
+          } else {
+            const videoEl = document.querySelector('#reader video');
+            const stream = videoEl && videoEl.srcObject ? videoEl.srcObject : null;
+            const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+            if (track && typeof track.getCapabilities === 'function') {
+              const rawCaps = track.getCapabilities();
+              if (rawCaps && rawCaps.zoom) {
+                cameraZoomCaps = {
+                  min: Number(rawCaps.zoom.min) || 1,
+                  max: Number(rawCaps.zoom.max) || 3,
+                  step: Number(rawCaps.zoom.step) || 0.1,
+                  apply: (v) => track.applyConstraints({ advanced: [{ zoom: v }] }),
+                };
+              }
+            }
+          }
+          const hudZoomBtn = document.getElementById('hud-btn-zoom');
+          if (hudZoomBtn) {
+            hudZoomBtn.textContent = '1x';
+            hudZoomBtn.classList.toggle('hidden', !cameraZoomCaps);
+          }
+
+          if (typeof html5QrCode.applyVideoConstraints === 'function') {
             await html5QrCode.applyVideoConstraints({
-              advanced: [{ focusMode: 'continuous' }],
+              advanced: [
+                { focusMode: 'continuous' },
+                { exposureMode: 'continuous' },
+                { whiteBalanceMode: 'continuous' },
+              ],
             }).catch(() => {});
           }
         } catch (e) {}
@@ -2872,6 +2915,43 @@
         await stopCamera();
         await startCamera();
       }
+    }
+
+    async function cycleCameraZoom() {
+      if (!isCameraActive || !cameraZoomCaps) {
+        showToast('อุปกรณ์นี้ไม่รองรับการซูมผ่านเบราว์เซอร์', 'warn');
+        return;
+      }
+      const maxZoom = Math.min(cameraZoomCaps.max, 3);
+      let next = 1;
+      if (currentZoomLevel < 1.8 && maxZoom >= 1.8) next = 2;
+      else if (currentZoomLevel < 2.8 && maxZoom >= 2.8) next = 3;
+      else next = Math.max(cameraZoomCaps.min, 1);
+
+      const clamped = Math.min(cameraZoomCaps.max, Math.max(cameraZoomCaps.min, next));
+      try {
+        await cameraZoomCaps.apply(clamped);
+        currentZoomLevel = clamped;
+        const btn = document.getElementById('hud-btn-zoom');
+        if (btn) btn.textContent = `${Number.isInteger(clamped) ? clamped : clamped.toFixed(1)}x`;
+      } catch (e) {
+        showToast('ไม่สามารถปรับระดับซูมได้', 'warn');
+      }
+    }
+
+    async function triggerCameraRefocus() {
+      if (!isCameraActive || !html5QrCode) return;
+      try {
+        if (typeof html5QrCode.applyVideoConstraints === 'function') {
+          await html5QrCode.applyVideoConstraints({
+            advanced: [{ focusMode: 'continuous' }],
+          }).catch(() => {});
+        }
+        const feedback = document.getElementById('camera-hud-feedback');
+        if (feedback && !feedback.textContent.includes('บันทึก') && !feedback.textContent.includes('ครบ')) {
+          feedback.textContent = 'กำลังปรับโฟกัส... (หากบาร์โค้ดเล็กมาก กดปุ่ม 1x → 2x ด้านบน)';
+        }
+      } catch (e) {}
     }
 
     async function toggleTorch() {
