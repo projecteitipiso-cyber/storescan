@@ -234,6 +234,16 @@
       transform-origin: center bottom;
     }
 
+    /* Tap-to-focus ring pulse */
+    @keyframes focusPing {
+      0% { transform: translate(-50%, -50%) scale(1.35); opacity: 0.95; }
+      50% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -50%) scale(0.92); opacity: 0; }
+    }
+    .focus-ring-active {
+      animation: focusPing 0.75s ease-out forwards;
+    }
+
     /* Hide number input spinners */
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button {
@@ -361,7 +371,7 @@
           <div class="p-4 space-y-3.5">
             <!-- Optical Camera Viewport (#141517, Expands to Fullscreen when Active) -->
             <div id="camera-viewport-container" class="relative w-full h-48 sm:h-52 rounded-lg bg-[#141517] overflow-hidden border border-slate-800 flex items-center justify-center">
-              <div id="reader" class="w-full h-full" onclick="triggerCameraRefocus()"></div>
+              <div id="reader" class="w-full h-full" onclick="triggerCameraRefocus(event)"></div>
 
               <!-- Fullscreen Scan-IT Style HUD (Open Fullscreen Camera + Static Red Laser Line) -->
               <div id="camera-fullscreen-hud" class="hidden pointer-events-none absolute inset-0 z-20 flex-col justify-between">
@@ -397,10 +407,17 @@
                   </div>
                 </div>
 
-                <!-- Bottom Floating Live Feedback + Prominent Close Camera Button -->
-                <div class="pointer-events-auto px-4 pb-6 pt-8 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col items-center gap-3 text-center">
+                <!-- Bottom Floating Zoom Slider + Live Feedback + Prominent Close Camera Button -->
+                <div class="pointer-events-auto px-4 pb-6 pt-8 bg-gradient-to-t from-black/85 via-black/40 to-transparent flex flex-col items-center gap-2.5 text-center">
+                  <div id="hud-zoom-slider-wrap" class="hidden max-w-md w-full px-3.5 py-2 rounded-xl bg-black/55 border border-white/15 backdrop-blur-xs flex items-center gap-3">
+                    <span class="font-mono text-[11px] font-bold text-white/80 shrink-0">ซูม</span>
+                    <input id="hud-zoom-slider" type="range" min="1" max="3" step="0.1" value="1"
+                      oninput="applyCameraZoomValue(this.value)"
+                      class="flex-1 accent-amber-500 h-1.5 cursor-pointer" />
+                    <span id="hud-zoom-slider-val" class="font-mono text-xs font-bold text-amber-300 w-9 text-right shrink-0">1.0x</span>
+                  </div>
                   <div id="camera-hud-feedback" class="max-w-md w-full px-4 py-2 rounded-xl bg-black/55 border border-white/15 backdrop-blur-xs text-white text-xs font-medium">
-                    แพลนกล้องไปที่บาร์โค้ด ระบบจะอ่านและบันทึกอัตโนมัติ (ตรงยอดผ่านทันที)
+                    แพลนกล้องไปที่บาร์โค้ด (แตะหน้าจอเพื่อโฟกัส / ดึงซูมสำหรับอันเล็ก)
                   </div>
                   <button type="button" onclick="stopCamera()"
                     class="max-w-md w-full h-12 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white text-sm font-bold shadow-xl transition-all cursor-pointer">
@@ -413,6 +430,9 @@
               <div id="camera-reticle" class="pointer-events-none absolute inset-0 hidden items-center justify-center z-10 px-4">
                 <div class="w-full h-[2.5px] bg-red-500 rounded-full shadow-[0_0_12px_rgba(239,68,68,0.95)]"></div>
               </div>
+
+              <!-- Tap-to-Focus Visual Ring -->
+              <div id="camera-focus-ring" class="pointer-events-none hidden fixed z-30 w-16 h-16 rounded-xl border-2 border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.75)]"></div>
 
               <!-- Standby Camera Placeholder -->
               <div id="camera-standby-placeholder" class="absolute inset-0 flex flex-col items-center justify-center px-5 text-center bg-[#141517] text-white">
@@ -818,6 +838,10 @@
     let cameraZoomCaps = null;
     let lastCameraDecoded = '';
     let lastCameraTime = 0;
+    let stripScannerTimer = null;
+    let stripCanvas = null;
+    let stripDetector = null;
+    let stripFrameToggle = 0;
 
     // Active modal state
     let activeModalCtx = null;
@@ -2691,6 +2715,118 @@
     // =========================================================================
     // 9. CAMERA SCANNER, IMAGE DECODE, SOUND & TOASTS
     // =========================================================================
+    async function pickBestRearCameraId() {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return null;
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+        if (videoInputs.length <= 1) return null;
+
+        const rearCameras = videoInputs.filter((d) =>
+          /back|rear|environment|กล้องหลัง/i.test(d.label || '')
+        );
+        const candidates = rearCameras.length > 0 ? rearCameras : videoInputs;
+
+        // Avoid ultrawide (0.5x) lenses that struggle with close-up macro focus
+        const mainPreferred = candidates.find(
+          (d) => !/ultra|wide|0\.5|tele|macro/i.test(d.label || '')
+        );
+        const best = mainPreferred || candidates[candidates.length - 1];
+        return best && best.deviceId ? best.deviceId : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function stopHighResStripScanner() {
+      if (stripScannerTimer) {
+        clearInterval(stripScannerTimer);
+        stripScannerTimer = null;
+      }
+    }
+
+    function startHighResStripScanner() {
+      stopHighResStripScanner();
+      if (!('BarcodeDetector' in window)) return;
+
+      try {
+        if (!stripDetector) {
+          stripDetector = new BarcodeDetector({
+            formats: [
+              'code_128',
+              'code_39',
+              'code_93',
+              'ean_13',
+              'ean_8',
+              'upc_a',
+              'upc_e',
+              'itf',
+              'qr_code',
+              'data_matrix',
+            ],
+          });
+        }
+      } catch (e) {
+        try {
+          stripDetector = new BarcodeDetector();
+        } catch (err) {
+          return;
+        }
+      }
+
+      if (!stripCanvas) {
+        stripCanvas = document.createElement('canvas');
+      }
+
+      let isBusy = false;
+      stripScannerTimer = setInterval(async () => {
+        if (!isCameraActive || isBusy) return;
+        const modalEl = document.getElementById('audit-action-modal');
+        if (modalEl && !modalEl.classList.contains('hidden')) return;
+
+        const videoEl = document.querySelector('#reader video');
+        if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) return;
+
+        isBusy = true;
+        try {
+          const vw = videoEl.videoWidth;
+          const vh = videoEl.videoHeight;
+
+          // Crop center horizontal strip (100% width x 32% height) around the red laser line
+          // Keeps every pixel crisp at native HD/FHD resolution for tiny barcodes
+          const cropH = Math.max(180, Math.round(vh * 0.34));
+          const cropY = Math.max(0, Math.round((vh - cropH) / 2));
+
+          // Upscale slightly on alternating frames with mild contrast boost for faint/tiny labels
+          stripFrameToggle = (stripFrameToggle + 1) % 3;
+          const enhance = stripFrameToggle === 1;
+          const outW = enhance ? Math.min(vw * 1.4, 2200) : vw;
+          const outH = enhance ? Math.min(cropH * 1.4, 800) : cropH;
+
+          stripCanvas.width = Math.round(outW);
+          stripCanvas.height = Math.round(outH);
+          const ctx = stripCanvas.getContext('2d', { willReadFrequently: false });
+          ctx.filter = enhance ? 'contrast(1.45) brightness(1.06)' : 'none';
+          ctx.drawImage(videoEl, 0, cropY, vw, cropH, 0, 0, stripCanvas.width, stripCanvas.height);
+
+          const results = await stripDetector.detect(stripCanvas);
+          if (results && results.length > 0 && results[0].rawValue) {
+            const decodedText = results[0].rawValue;
+            const now = Date.now();
+            if (!(decodedText === lastCameraDecoded && now - lastCameraTime < 1400)) {
+              lastCameraDecoded = decodedText;
+              lastCameraTime = now;
+              processBarcodeScan(decodedText);
+            }
+          }
+        } catch (e) {
+          // ignore transient frame errors
+        } finally {
+          isBusy = false;
+        }
+      }, 95);
+    }
+
     async function toggleCamera() {
       if (isCameraActive) {
         await stopCamera();
@@ -2755,8 +2891,16 @@
           },
         };
 
+        let cameraSource = { facingMode: currentFacingMode };
+        if (currentFacingMode === 'environment') {
+          const bestRearId = await pickBestRearCameraId();
+          if (bestRearId) {
+            cameraSource = bestRearId;
+          }
+        }
+
         await html5QrCode.start(
-          { facingMode: currentFacingMode },
+          cameraSource,
           scanConfig,
           (decodedText) => {
             const modalEl = document.getElementById('audit-action-modal');
@@ -2802,9 +2946,24 @@
             }
           }
           const hudZoomBtn = document.getElementById('hud-btn-zoom');
+          const sliderWrap = document.getElementById('hud-zoom-slider-wrap');
+          const sliderEl = document.getElementById('hud-zoom-slider');
+          const sliderValEl = document.getElementById('hud-zoom-slider-val');
           if (hudZoomBtn) {
             hudZoomBtn.textContent = '1x';
             hudZoomBtn.classList.toggle('hidden', !cameraZoomCaps);
+          }
+          if (sliderWrap && sliderEl && cameraZoomCaps) {
+            const maxZ = Math.min(Number(cameraZoomCaps.max) || 3, 4);
+            const minZ = Math.max(Number(cameraZoomCaps.min) || 1, 1);
+            sliderEl.min = String(minZ);
+            sliderEl.max = String(maxZ);
+            sliderEl.step = String(cameraZoomCaps.step || 0.1);
+            sliderEl.value = String(minZ);
+            if (sliderValEl) sliderValEl.textContent = `${minZ.toFixed(1)}x`;
+            sliderWrap.classList.remove('hidden');
+          } else if (sliderWrap) {
+            sliderWrap.classList.add('hidden');
           }
 
           if (typeof html5QrCode.applyVideoConstraints === 'function') {
@@ -2819,6 +2978,7 @@
         } catch (e) {}
 
         isCameraActive = true;
+        startHighResStripScanner();
         const viewportContainer = document.getElementById('camera-viewport-container');
         const fullscreenHud = document.getElementById('camera-fullscreen-hud');
         if (viewportContainer) {
@@ -2850,6 +3010,7 @@
         }
       } catch (err) {
         console.error(err);
+        stopHighResStripScanner();
         isCameraActive = false;
         showToast('ไม่สามารถเปิดกล้องได้ กรุณาตรวจสอบสิทธิ์กล้องหรือใช้ปืนยิงบาร์โค้ด', 'error');
       }
@@ -2917,39 +3078,75 @@
       }
     }
 
+    async function applyCameraZoomValue(val) {
+      if (!isCameraActive || !cameraZoomCaps) return;
+      const num = parseFloat(val);
+      if (!Number.isFinite(num)) return;
+      const clamped = Math.min(cameraZoomCaps.max, Math.max(cameraZoomCaps.min, num));
+      try {
+        await cameraZoomCaps.apply(clamped);
+        currentZoomLevel = clamped;
+        const btn = document.getElementById('hud-btn-zoom');
+        if (btn) btn.textContent = `${clamped.toFixed(1).replace(/\.0$/, '')}x`;
+        const sliderEl = document.getElementById('hud-zoom-slider');
+        if (sliderEl && Math.abs(parseFloat(sliderEl.value) - clamped) > 0.05) {
+          sliderEl.value = String(clamped);
+        }
+        const sliderValEl = document.getElementById('hud-zoom-slider-val');
+        if (sliderValEl) sliderValEl.textContent = `${clamped.toFixed(1)}x`;
+      } catch (e) {}
+    }
+
     async function cycleCameraZoom() {
       if (!isCameraActive || !cameraZoomCaps) {
         showToast('อุปกรณ์นี้ไม่รองรับการซูมผ่านเบราว์เซอร์', 'warn');
         return;
       }
-      const maxZoom = Math.min(cameraZoomCaps.max, 3);
+      const maxZoom = Math.min(cameraZoomCaps.max, 4);
       let next = 1;
-      if (currentZoomLevel < 1.8 && maxZoom >= 1.8) next = 2;
-      else if (currentZoomLevel < 2.8 && maxZoom >= 2.8) next = 3;
+      if (currentZoomLevel < 1.4 && maxZoom >= 1.5) next = 1.5;
+      else if (currentZoomLevel < 1.9 && maxZoom >= 2) next = 2;
+      else if (currentZoomLevel < 2.8 && maxZoom >= 3) next = 3;
       else next = Math.max(cameraZoomCaps.min, 1);
 
-      const clamped = Math.min(cameraZoomCaps.max, Math.max(cameraZoomCaps.min, next));
-      try {
-        await cameraZoomCaps.apply(clamped);
-        currentZoomLevel = clamped;
-        const btn = document.getElementById('hud-btn-zoom');
-        if (btn) btn.textContent = `${Number.isInteger(clamped) ? clamped : clamped.toFixed(1)}x`;
-      } catch (e) {
-        showToast('ไม่สามารถปรับระดับซูมได้', 'warn');
-      }
+      await applyCameraZoomValue(next);
     }
 
-    async function triggerCameraRefocus() {
+    async function triggerCameraRefocus(evt) {
       if (!isCameraActive || !html5QrCode) return;
+
+      // Show animated amber focus ring where the user tapped
+      if (evt && typeof evt.clientX === 'number') {
+        const ring = document.getElementById('camera-focus-ring');
+        if (ring) {
+          ring.style.left = `${evt.clientX}px`;
+          ring.style.top = `${evt.clientY}px`;
+          ring.classList.remove('hidden', 'focus-ring-active');
+          void ring.offsetWidth;
+          ring.classList.add('focus-ring-active');
+        }
+      }
+
       try {
-        if (typeof html5QrCode.applyVideoConstraints === 'function') {
+        const videoEl = document.querySelector('#reader video');
+        const stream = videoEl && videoEl.srcObject ? videoEl.srcObject : null;
+        const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+        if (track && typeof track.applyConstraints === 'function') {
+          const px = evt && window.innerWidth ? Math.min(1, Math.max(0, evt.clientX / window.innerWidth)) : 0.5;
+          const py = evt && window.innerHeight ? Math.min(1, Math.max(0, evt.clientY / window.innerHeight)) : 0.5;
+          // Toggle single-shot -> continuous to physically nudge the autofocus lens
+          await track.applyConstraints({
+            advanced: [{ focusMode: 'single-shot', pointsOfInterest: [{ x: px, y: py }] }],
+          }).catch(() => {});
+          setTimeout(() => {
+            track.applyConstraints({
+              advanced: [{ focusMode: 'continuous' }],
+            }).catch(() => {});
+          }, 350);
+        } else if (typeof html5QrCode.applyVideoConstraints === 'function') {
           await html5QrCode.applyVideoConstraints({
             advanced: [{ focusMode: 'continuous' }],
           }).catch(() => {});
-        }
-        const feedback = document.getElementById('camera-hud-feedback');
-        if (feedback && !feedback.textContent.includes('บันทึก') && !feedback.textContent.includes('ครบ')) {
-          feedback.textContent = 'กำลังปรับโฟกัส... (หากบาร์โค้ดเล็กมาก กดปุ่ม 1x → 2x ด้านบน)';
         }
       } catch (e) {}
     }
