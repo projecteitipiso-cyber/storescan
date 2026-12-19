@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Store-สแกนดิ</title>
+  <title>STORE-สแกนดิ</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -88,7 +88,7 @@
               กรอกรหัสลับ 6 หลักจากหน้าจอคอม
             </label>
             <div class="flex gap-2">
-              <input id="pair-client-code-input" type="text" maxlength="10" placeholder="เช่น 482910"
+              <input id="pair-client-code-input" type="text" maxlength="10" placeholder="เช่น 691414"
                 class="flex-1 h-10 px-3 rounded-xl border border-line bg-slate-50 font-mono text-base font-bold tracking-widest text-center text-ink focus:outline-none focus:border-blue-500 focus:bg-white" />
               <button type="button" onclick="connectToHostByInput()"
                 class="h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">
@@ -290,7 +290,7 @@
           </svg>
         </div>
         <div class="flex items-center gap-2.5 min-w-0">
-          <span class="font-bold text-base tracking-tight text-ink">STORESCANDIWA</span>
+          <span class="font-bold text-base tracking-tight text-ink">StockAudit</span>
           <span id="header-connection-badge" class="hidden items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
             <span id="header-connection-text">เชื่อมต่อสำเร็จ</span>
@@ -487,7 +487,7 @@
             <!-- Barcode / SKU Input Form -->
             <div class="pt-1 space-y-1.5">
               <label for="barcode-input" class="block text-[11px] font-semibold text-muted">
-             
+                ยิงบาร์โค้ดหรือพิมพ์รหัสสินค้า (รองรับทั้ง <span class="font-mono text-ink">รหัส-จำนวน</span> และ <span class="font-mono text-ink">รหัสเดี่ยว</span>)
               </label>
               <form onsubmit="handleManualSubmit(event)" class="flex gap-2">
                 <input id="barcode-input" type="text" autofocus autocomplete="off"
@@ -603,7 +603,7 @@
                 <div id="kpi-progress-bar" class="h-full rounded-full bg-slate-400 transition-all duration-300" style="width: 0%"></div>
               </div>
               <div class="flex items-center justify-between text-[10px] text-muted">
-                <span id="kpi-progress-caption">ไม่ครบ 0 / นับแล้ว 0 รายการ</span>
+                <span id="kpi-progress-caption">ไม่ครบ 0 / สินค้าเกิน 0 / นับแล้ว 0 รายการ</span>
                 <span id="kpi-cat-mood-tag" class="font-semibold text-slate-500">หลับปุ๋ย</span>
               </div>
             </div>
@@ -779,14 +779,27 @@
             <input id="audit-modal-evidence-check" type="checkbox" onchange="toggleRequisitionEvidenceInput()"
               class="mt-0.5 w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
             <div>
-              <div class="text-xs font-bold text-ink">ยืนยันว่ามีหลักฐานการเบิก (ยังไม่ตัดยอดในระบบ)</div>
-              <div class="text-[11px] text-muted">ติ๊กช่องนี้เมื่อมีใบเบิก/หลักฐานอ้างอิง เพื่อปลดล็อคและบวกจำนวนที่เบิกเพิ่มเข้ากับยอดนับจริง</div>
+              <div id="audit-evidence-title" class="text-xs font-bold text-ink">ยืนยันว่ามีหลักฐานการเบิก (ยังไม่ตัดยอดในระบบ)</div>
+              <div id="audit-evidence-desc" class="text-[11px] text-muted">ติ๊กช่องนี้เมื่อมีใบเบิก/หลักฐานอ้างอิง เพื่อปลดล็อคและบวกจำนวนที่เบิกเพิ่มเข้ากับยอดนับจริง</div>
             </div>
           </label>
 
+          <div id="audit-over-reason-wrap" class="hidden pt-1 flex flex-wrap gap-2">
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-line bg-slate-50 hover:bg-amber-50/60 text-xs font-medium text-ink cursor-pointer">
+              <input type="radio" name="audit-over-reason-type" value="unreceived" checked onchange="recalculateAuditModalDiff()"
+                class="w-3.5 h-3.5 text-amber-600 focus:ring-amber-500 cursor-pointer" />
+              <span>ยังไม่ได้รับเข้าระบบ</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-line bg-slate-50 hover:bg-amber-50/60 text-xs font-medium text-ink cursor-pointer">
+              <input type="radio" name="audit-over-reason-type" value="returned" onchange="recalculateAuditModalDiff()"
+                class="w-3.5 h-3.5 text-amber-600 focus:ring-amber-500 cursor-pointer" />
+              <span>มีการเอาของมาคืน</span>
+            </label>
+          </div>
+
           <div class="pt-1">
             <div class="flex items-center justify-between gap-2 mb-1">
-              <label for="audit-modal-evidence-qty" class="text-[11px] font-semibold text-ink">
+              <label id="audit-evidence-qty-label" for="audit-modal-evidence-qty" class="text-[11px] font-semibold text-ink">
                 จำนวนที่เบิกตามหลักฐาน / ขาดไป (ชิ้น)
               </label>
               <span id="audit-evidence-lock-badge" class="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-500">
@@ -799,15 +812,21 @@
         </div>
       </div>
 
-      <div class="px-5 py-3.5 bg-slate-50 border-t border-line flex items-center justify-end gap-2">
-        <button type="button" onclick="closeAuditModal()"
-          class="h-9 px-4 rounded-xl border border-line bg-white hover:bg-slate-100 text-xs font-semibold text-ink transition-colors cursor-pointer">
-          ยกเลิก
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-line flex items-center justify-between gap-2">
+        <button id="audit-modal-delete-btn" type="button" onclick="handleAuditModalDelete()"
+          class="hidden h-9 px-3.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 transition-colors cursor-pointer">
+          ลบรายการ
         </button>
-        <button type="button" onclick="handleAuditModalConfirm()"
-          class="h-9 px-4 rounded-xl bg-ink hover:bg-slate-800 text-xs font-semibold text-white transition-colors cursor-pointer">
-          ตกลง (บันทึกผล)
-        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" onclick="closeAuditModal()"
+            class="h-9 px-4 rounded-xl border border-line bg-white hover:bg-slate-100 text-xs font-semibold text-ink transition-colors cursor-pointer">
+            ยกเลิก
+          </button>
+          <button type="button" onclick="handleAuditModalConfirm()"
+            class="h-9 px-4 rounded-xl bg-ink hover:bg-slate-800 text-xs font-semibold text-white transition-colors cursor-pointer">
+            ตกลง (บันทึกผล)
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -1272,10 +1291,17 @@
       return { action: 'modal_opened' };
     }
 
-    function saveCountToWorkspace({ rawCode, masterItem, physicalCount, requisitionQty, hasRequisition }) {
+    function getOverReasonLabel(reasonType) {
+      return reasonType === 'returned' ? 'ตัดในระบบผิด/ใบเบิกผิด' : 'ยังไม่ได้รับเข้าในระบบ';
+    }
+
+    function saveCountToWorkspace({ rawCode, masterItem, physicalCount, requisitionQty, hasRequisition, overReasonQty, hasOverReason, overReasonType }) {
       const cleanPhysical = Math.max(0, Math.round(Number(physicalCount) || 0));
       const cleanReq = hasRequisition ? Math.max(0, Math.round(Number(requisitionQty) || 0)) : 0;
-      const netCounted = cleanPhysical + cleanReq;
+      const cleanOver = hasOverReason ? Math.max(0, Math.round(Number(overReasonQty) || 0)) : 0;
+      const netCounted = hasOverReason
+        ? Math.max(0, cleanPhysical - cleanOver)
+        : cleanPhysical + cleanReq;
 
       const existingIdx = stockItems.findIndex(
         (it) => it.fullCode.toUpperCase() === masterItem.fullCode.toUpperCase()
@@ -1289,6 +1315,9 @@
         physicalCount: cleanPhysical,
         requisitionQty: cleanReq,
         hasRequisition: Boolean(hasRequisition && cleanReq > 0),
+        overReasonQty: cleanOver,
+        hasOverReason: Boolean(hasOverReason && cleanOver > 0),
+        overReasonType: hasOverReason ? (overReasonType === 'returned' ? 'returned' : 'unreceived') : '',
         counted: netCounted,
       };
 
@@ -1307,6 +1336,8 @@
       if (statusKey === 'short') resultText = `ไม่ครบ (${diff})`;
       if (record.hasRequisition) {
         resultText += ` • นับจริง ${cleanPhysical} + เบิกมีหลักฐาน ${cleanReq}`;
+      } else if (record.hasOverReason) {
+        resultText += ` • นับจริง ${cleanPhysical} - ${getOverReasonLabel(record.overReasonType)} ${cleanOver}`;
       }
 
       addScanLogEntry({
@@ -1387,6 +1418,34 @@
         statusKey,
         resultText,
       });
+    }
+
+    function deleteSingleStockItem(fullCode) {
+      const upper = String(fullCode || '').toUpperCase();
+      if (!upper) return false;
+      const idx = stockItems.findIndex((it) => it.fullCode.toUpperCase() === upper);
+      if (idx === -1) return false;
+      const removed = stockItems[idx];
+      stockItems.splice(idx, 1);
+
+      addScanLogEntry({
+        rawCode: removed.fullCode,
+        cleanCode: removed.fullCode,
+        name: removed.name,
+        statusKey: 'deleted',
+        resultText: 'มีการลบรายการนี้ออกไป',
+      });
+
+      if (lastScannedKey && lastScannedKey === upper) {
+        lastScannedKey = '';
+        lastScanCardState = null;
+        resetLastScanCard();
+      }
+
+      renderAll(true);
+      saveAppState();
+      broadcastSyncToClients('items_deleted');
+      return true;
     }
 
     function deleteScanLogEntry(logId) {
@@ -1498,6 +1557,14 @@
         lockBadgeEl.className = 'text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-500';
       }
 
+      const delBtn = document.getElementById('audit-modal-delete-btn');
+      if (delBtn) {
+        const existsInStock = stockItems.some((it) => it.fullCode.toUpperCase() === masterItem.fullCode.toUpperCase());
+        if (existsInStock) delBtn.classList.remove('hidden');
+        else delBtn.classList.add('hidden');
+      }
+
+      syncAuditEvidenceModeUI();
       recalculateAuditModalDiff();
       modalEl.classList.remove('hidden');
       modalEl.classList.add('flex');
@@ -1506,6 +1573,50 @@
         countInputEl.focus();
         countInputEl.select();
       }, 40);
+    }
+
+    function isAuditModalOverMode() {
+      if (!activeModalCtx) return false;
+      const physical = Math.max(0, parseInt(document.getElementById('audit-modal-count-input')?.value || '0', 10) || 0);
+      return physical > activeModalCtx.masterItem.expected;
+    }
+
+    function getSelectedOverReasonType() {
+      const checkedRadio = document.querySelector('input[name="audit-over-reason-type"]:checked');
+      return checkedRadio ? checkedRadio.value : 'unreceived';
+    }
+
+    function syncAuditEvidenceModeUI() {
+      const isOver = isAuditModalOverMode();
+      const titleEl = document.getElementById('audit-evidence-title');
+      const descEl = document.getElementById('audit-evidence-desc');
+      const qtyLabelEl = document.getElementById('audit-evidence-qty-label');
+      const overWrap = document.getElementById('audit-over-reason-wrap');
+      const checkEl = document.getElementById('audit-modal-evidence-check');
+      const lockBadgeEl = document.getElementById('audit-evidence-lock-badge');
+
+      if (isOver) {
+        if (titleEl) titleEl.textContent = 'ยืนยันสาเหตุสินค้าเกิน (ยังไม่ได้รับในเข้าระบบ / มีการเอาของมาคืน)';
+        if (descEl) descEl.textContent = 'ติ๊กช่องนี้เมื่อมีของเกินจากที่ ยังไม่ได้รับเข้าในระบบ หรือ ตัดสต็อกผิด';
+        if (qtyLabelEl) qtyLabelEl.textContent = 'จำนวนที่ยังไม่ได้รับเข้า / คืนมา (ชิ้น)';
+        if (overWrap) {
+          if (checkEl && checkEl.checked) overWrap.classList.remove('hidden');
+          else overWrap.classList.add('hidden');
+        }
+        if (lockBadgeEl && checkEl && checkEl.checked) {
+          lockBadgeEl.textContent = 'ปลดล็อคแล้ว (คำนวณหักลบยอดเกิน)';
+          lockBadgeEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-700';
+        }
+      } else {
+        if (titleEl) titleEl.textContent = 'ยืนยันว่ามีหลักฐานการเบิก (ยังไม่ตัดยอดในระบบ)';
+        if (descEl) descEl.textContent = 'ติ๊กช่องนี้เมื่อมีใบเบิก/หลักฐานอ้างอิง เพื่อปลดล็อคและบวกจำนวนที่เบิกเพิ่มเข้ากับยอดนับจริง';
+        if (qtyLabelEl) qtyLabelEl.textContent = 'จำนวนที่เบิกตามหลักฐาน / ขาดไป (ชิ้น)';
+        if (overWrap) overWrap.classList.add('hidden');
+        if (lockBadgeEl && checkEl && checkEl.checked) {
+          lockBadgeEl.textContent = 'ปลดล็อคแล้ว (คำนวณบวกเพิ่มทันที)';
+          lockBadgeEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700';
+        }
+      }
     }
 
     function closeAuditModal() {
@@ -1536,8 +1647,9 @@
       const expected = activeModalCtx.masterItem.expected;
 
       if (!checkEl.checked) {
-        reqInputEl.value = Math.max(0, expected - physical);
+        reqInputEl.value = Math.abs(expected - physical);
       }
+      syncAuditEvidenceModeUI();
       recalculateAuditModalDiff();
     }
 
@@ -1550,23 +1662,22 @@
 
       const physical = Math.max(0, parseInt(countInputEl.value || '0', 10) || 0);
       const expected = activeModalCtx.masterItem.expected;
+      const isOver = physical > expected;
 
       if (checkEl.checked) {
         reqInputEl.disabled = false;
-        const missingQty = Math.max(0, expected - physical);
-        if ((parseInt(reqInputEl.value || '0', 10) || 0) === 0 && missingQty > 0) {
-          reqInputEl.value = missingQty;
+        const deltaQty = Math.abs(expected - physical);
+        if ((parseInt(reqInputEl.value || '0', 10) || 0) === 0 && deltaQty > 0) {
+          reqInputEl.value = deltaQty;
         }
-        if (lockBadgeEl) {
-          lockBadgeEl.textContent = 'ปลดล็อคแล้ว (คำนวณบวกเพิ่มทันที)';
-          lockBadgeEl.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700';
-        }
+        syncAuditEvidenceModeUI();
         setTimeout(() => {
           reqInputEl.focus();
           reqInputEl.select();
         }, 30);
       } else {
         reqInputEl.disabled = true;
+        syncAuditEvidenceModeUI();
         if (lockBadgeEl) {
           lockBadgeEl.textContent = 'ล็อคอยู่ (ติ๊กเพื่อกรอก)';
           lockBadgeEl.className = 'text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-500';
@@ -1579,9 +1690,10 @@
       if (!activeModalCtx) return;
       const expected = activeModalCtx.masterItem.expected;
       const physical = Math.max(0, parseInt(document.getElementById('audit-modal-count-input').value || '0', 10) || 0);
-      const hasReq = document.getElementById('audit-modal-evidence-check').checked;
-      const reqQty = hasReq ? Math.max(0, parseInt(document.getElementById('audit-modal-evidence-qty').value || '0', 10) || 0) : 0;
-      const netCount = physical + reqQty;
+      const isOver = physical > expected;
+      const hasCheck = document.getElementById('audit-modal-evidence-check').checked;
+      const evQty = hasCheck ? Math.max(0, parseInt(document.getElementById('audit-modal-evidence-qty').value || '0', 10) || 0) : 0;
+      const netCount = isOver ? Math.max(0, physical - evQty) : physical + evQty;
       const diff = netCount - expected;
 
       const boxEl = document.getElementById('audit-diff-summary-box');
@@ -1594,9 +1706,13 @@
       if (netEl) netEl.textContent = netCount.toLocaleString();
 
       if (formulaEl) {
-        formulaEl.textContent = hasReq
-          ? `นับจริง ${physical.toLocaleString()} + หลักฐานเบิก ${reqQty.toLocaleString()} = ยอดสุทธิ ${netCount.toLocaleString()} ชิ้น`
-          : `ยอดนับจริง ${physical.toLocaleString()} ชิ้น`;
+        if (hasCheck && isOver) {
+          formulaEl.textContent = `นับจริง ${physical.toLocaleString()} - ${getOverReasonLabel(getSelectedOverReasonType())} ${evQty.toLocaleString()} = ยอดสุทธิ ${netCount.toLocaleString()} ชิ้น`;
+        } else if (hasCheck) {
+          formulaEl.textContent = `นับจริง ${physical.toLocaleString()} + หลักฐานเบิก ${evQty.toLocaleString()} = ยอดสุทธิ ${netCount.toLocaleString()} ชิ้น`;
+        } else {
+          formulaEl.textContent = `ยอดนับจริง ${physical.toLocaleString()} ชิ้น`;
+        }
       }
 
       if (diff === 0) {
@@ -1626,8 +1742,17 @@
     function handleAuditModalConfirm() {
       if (!activeModalCtx) return;
       const physical = Math.max(0, parseInt(document.getElementById('audit-modal-count-input').value || '0', 10) || 0);
-      const hasReq = document.getElementById('audit-modal-evidence-check').checked;
-      const reqQty = hasReq ? Math.max(0, parseInt(document.getElementById('audit-modal-evidence-qty').value || '0', 10) || 0) : 0;
+      const isOver = physical > activeModalCtx.masterItem.expected;
+      const hasCheck = document.getElementById('audit-modal-evidence-check').checked;
+      const evQty = hasCheck ? Math.max(0, parseInt(document.getElementById('audit-modal-evidence-qty').value || '0', 10) || 0) : 0;
+
+      const hasReq = !isOver && hasCheck;
+      const reqQty = hasReq ? evQty : 0;
+      const hasOverReason = isOver && hasCheck;
+      const overReasonQty = hasOverReason ? evQty : 0;
+      const overReasonType = hasOverReason ? getSelectedOverReasonType() : '';
+      const finalNet = hasOverReason ? Math.max(0, physical - overReasonQty) : physical + reqQty;
+
       const { rawCode, masterItem, isRemoteAudit } = activeModalCtx;
 
       if (isRemoteAudit && isRemoteClientConnected && remoteDataConn && remoteDataConn.open) {
@@ -1638,8 +1763,10 @@
           physicalCount: physical,
           requisitionQty: reqQty,
           hasRequisition: hasReq,
+          overReasonQty,
+          hasOverReason,
+          overReasonType,
         });
-        const finalNet = physical + reqQty;
         playBeep(finalNet === masterItem.expected ? 'success' : 'error');
         showToast(`ส่งยอด ${masterItem.fullCode} (${finalNet.toLocaleString()} ชิ้น) เข้าคอมแล้ว`, finalNet === masterItem.expected ? 'success' : 'info');
         closeAuditModal();
@@ -1652,9 +1779,10 @@
         physicalCount: physical,
         requisitionQty: reqQty,
         hasRequisition: hasReq,
+        overReasonQty,
+        hasOverReason,
+        overReasonType,
       });
-
-      const finalNet = physical + reqQty;
       if (finalNet === masterItem.expected) {
         playBeep('success');
         showToast(`บันทึก ${masterItem.fullCode} ครบตามระบบ (${finalNet} ชิ้น)`, 'success');
@@ -1665,13 +1793,35 @@
       closeAuditModal();
     }
 
+    function handleAuditModalDelete() {
+      if (!activeModalCtx) return;
+      const { masterItem, isRemoteAudit } = activeModalCtx;
+      const code = masterItem.fullCode;
+
+      if ((isRemoteAudit || isRemoteClientConnected) && remoteDataConn && remoteDataConn.open) {
+        remoteDataConn.send({
+          type: 'delete_item',
+          fullCode: code,
+        });
+        showToast(`ส่งคำสั่งลบรายการ ${code} ไปที่คอมแล้ว`, 'info');
+        closeAuditModal();
+        return;
+      }
+
+      const deleted = deleteSingleStockItem(code);
+      if (deleted) {
+        showToast(`ลบรายการ ${code} แล้ว (บันทึกใน LOG เรียบร้อย)`, 'info');
+      }
+      closeAuditModal();
+    }
+
     // =========================================================================
     // 5. SIX-TIER CHUBBY ORANGE TABBY CAT MASCOT
     // =========================================================================
     function getCatTierConfig(pct) {
       if (pct <= 0) {
         return {
-          quote: 'น้องนับต็อกหน่อย',
+          quote: 'ลุยเลยน้อง งานนี้เสียสละให้',
           mood: 'หลับปุ๋ย',
           animClass: 'cat-anim-sleep',
           cardClass: 'bg-white border-line',
@@ -1683,7 +1833,7 @@
       }
       if (pct <= 24) {
         return {
-          quote: 'โอ้ ซ่อมบำรุงไม่เขียนใบเบิกโว๊ยยย',
+          quote: 'โอ้ ซ่อมบำรุงไม่เขียนใบเบิก',
           mood: 'หงุดหงิด',
           animClass: 'cat-anim-angry',
           cardClass: 'bg-rose-50/40 border-rose-200',
@@ -1730,7 +1880,7 @@
         };
       }
       return {
-        quote: 'หุ้ยยย สุดยอด',
+        quote: 'บ้าไปแล้ว ตรงได้ไง',
         mood: 'ฟินฟิน สุด ๆ',
         animClass: 'cat-anim-happy',
         cardClass: 'bg-emerald-50/80 border-emerald-300',
@@ -2060,8 +2210,9 @@
 
       // KPI 4: ความคืบหน้า
       const shortRowsCount = stockItems.filter((it) => getRowStatus(it) === 'short').length;
-      const validScannedCount = Math.max(0, scannedCount - shortRowsCount);
-      const progressPct = scannedCount > 0 ? Math.round((validScannedCount / scannedCount) * 100) : 0;
+      const overRowsCount = stockItems.filter((it) => getRowStatus(it) === 'over').length;
+      const matchedRowsCount = stockItems.filter((it) => getRowStatus(it) === 'matched').length;
+      const progressPct = scannedCount > 0 ? Math.round((matchedRowsCount / scannedCount) * 100) : 0;
 
       const tier = getCatTierConfig(progressPct);
       const catCard = document.getElementById('kpi-cat-card');
@@ -2086,7 +2237,7 @@
         barEl.className = `h-full rounded-full ${tier.barClass} transition-all duration-300`;
       }
       if (captionEl) {
-        captionEl.textContent = `ไม่ครบ ${shortRowsCount.toLocaleString()} / นับแล้ว ${scannedCount.toLocaleString()} รายการ`;
+        captionEl.textContent = `ไม่ครบ ${shortRowsCount.toLocaleString()} / สินค้าเกิน ${overRowsCount.toLocaleString()} / นับแล้ว ${scannedCount.toLocaleString()} รายการ`;
       }
       if (moodTag) {
         moodTag.textContent = tier.mood;
@@ -2206,14 +2357,15 @@
 
             const reqSubtext = item.hasRequisition
               ? `<div class="text-[11px] text-blue-700 mt-0.5">นับจริง ${item.physicalCount.toLocaleString()} + หลักฐานเบิก ${item.requisitionQty.toLocaleString()}</div>`
-              : '';
+              : (item.hasOverReason
+                  ? `<div class="text-[11px] text-amber-700 mt-0.5">นับจริง ${item.physicalCount.toLocaleString()} - ${getOverReasonLabel(item.overReasonType)} ${item.overReasonQty.toLocaleString()}</div>`
+                  : '');
 
             const safeCode = escapeHtml(item.fullCode).replace(/'/g, "\\'");
-
             return `
               <tr class="${rowClass} transition-colors">
                 <td class="py-3 px-4 sm:px-5 font-mono font-semibold text-ink whitespace-nowrap">
-                  <button type="button" onclick="editStockRowInline('${safeCode}')" title="คลิกเพื่อเปิดหน้าต่างตรวจสอบและหลักฐานการเบิก"
+                  <button type="button" onclick="editStockRowInline('${safeCode}')" title="คลิกเพื่อเปิดหน้าต่างตรวจสอบและหลักฐาน"
                     class="hover:text-blue-600 inline-flex items-center gap-1.5 cursor-pointer">
                     <span>${escapeHtml(item.fullCode)}</span>
                     ${isRecent ? '<span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>' : ''}
@@ -2267,7 +2419,7 @@
             let pillClass = 'bg-slate-100 text-slate-700 border-slate-200';
             if (log.statusKey === 'matched') pillClass = 'bg-emerald-50 text-emerald-700 border-emerald-200/80';
             else if (log.statusKey === 'over') pillClass = 'bg-amber-50 text-amber-800 border-amber-200/80';
-            else if (log.statusKey === 'short' || log.statusKey === 'unlisted') pillClass = 'bg-rose-50 text-rose-700 border-rose-200/80';
+            else if (log.statusKey === 'short' || log.statusKey === 'unlisted' || log.statusKey === 'deleted') pillClass = 'bg-rose-50 text-rose-700 border-rose-200/80';
 
             const safeLogId = escapeHtml(log.id).replace(/'/g, "\\'");
 
@@ -2471,8 +2623,8 @@
         const scannedCount = stockItems.length;
         const remainingCount = Math.max(0, totalItems - scannedCount);
         const shortRowsCount = stockItems.filter((it) => getRowStatus(it) === 'short').length;
-        const validScannedCount = Math.max(0, scannedCount - shortRowsCount);
-        const progressPct = scannedCount > 0 ? Math.round((validScannedCount / scannedCount) * 100) : 0;
+        const matchedRowsCount = stockItems.filter((it) => getRowStatus(it) === 'matched').length;
+        const progressPct = scannedCount > 0 ? Math.round((matchedRowsCount / scannedCount) * 100) : 0;
 
         const priority = { short: 1, over: 2, matched: 3 };
         const sortedStock = [...stockItems].sort((a, b) => {
@@ -3695,8 +3847,13 @@
                 physicalCount: payload.physicalCount,
                 requisitionQty: payload.requisitionQty,
                 hasRequisition: Boolean(payload.hasRequisition),
+                overReasonQty: payload.overReasonQty,
+                hasOverReason: Boolean(payload.hasOverReason),
+                overReasonType: payload.overReasonType || '',
               });
-              const net = (Number(payload.physicalCount) || 0) + (payload.hasRequisition ? (Number(payload.requisitionQty) || 0) : 0);
+              const net = payload.hasOverReason
+                ? Math.max(0, (Number(payload.physicalCount) || 0) - (Number(payload.overReasonQty) || 0))
+                : (Number(payload.physicalCount) || 0) + (payload.hasRequisition ? (Number(payload.requisitionQty) || 0) : 0);
               playBeep(net === found.item.expected ? 'success' : 'error');
               showToast(`${conn._saLabel || 'มือถือ'} บันทึก ${found.item.fullCode} (${net.toLocaleString()} ชิ้น)`, net === found.item.expected ? 'success' : 'info');
               if (conn.open) {
@@ -3707,6 +3864,11 @@
                   scannedCount: stockItems.length,
                 });
               }
+            }
+          } else if (payload.type === 'delete_item' && payload.fullCode) {
+            const deleted = deleteSingleStockItem(payload.fullCode);
+            if (deleted) {
+              showToast(`${conn._saLabel || 'มือถือ'} ลบรายการ ${payload.fullCode} (บันทึกใน LOG แล้ว)`, 'info');
             }
           }
         });
