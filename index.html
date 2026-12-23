@@ -78,7 +78,11 @@
             กำลังเตรียมรหัสลับ...
           </div>
           <div id="pair-host-clients-list" class="hidden flex-wrap items-center justify-center gap-1.5 pt-0.5"></div>
-          <p class="text-[11px] text-muted">เชื่อมมือถือหลายเครื่องพร้อมกันได้ ไม่จำกัดจำนวน (ใช้รหัส 6 หลักเดียวกันช่วยกันนับได้เลย)</p>
+          <p class="text-[11px] text-muted">เชื่อมมือถือหลายเครื่องพร้อมกันได้ รหัสจะไม่หลุดแม้รีหน้าเว็บ (หลุดเฉพาะเมื่อกดยกเลิก)</p>
+          <button id="btn-disconnect-host-all" type="button" onclick="disconnectAllHostClients()"
+            class="hidden w-full h-9 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer">
+            ยกเลิกการเชื่อมต่อทั้งหมด
+          </button>
         </div>
 
         <!-- CLIENT PANEL (MOBILE) -->
@@ -793,7 +797,7 @@
             <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-line bg-slate-50 hover:bg-amber-50/60 text-xs font-medium text-ink cursor-pointer">
               <input type="radio" name="audit-over-reason-type" value="returned" onchange="recalculateAuditModalDiff()"
                 class="w-3.5 h-3.5 text-amber-600 focus:ring-amber-500 cursor-pointer" />
-              <span>ตัดสต็อกผิด </span>
+              <span>ตัดสต็อกผิด</span>
             </label>
           </div>
 
@@ -1292,7 +1296,7 @@
     }
 
     function getOverReasonLabel(reasonType) {
-      return reasonType === 'returned' ? 'ตัดในระบบผิด/ใบเบิกผิด' : 'ยังไม่ได้รับเข้าในระบบ';
+      return reasonType === 'returned' ? 'ตัดในระบบผิด/ใบเบิกผิด' : 'ยังไม่ได้รับเข้าระบบ';
     }
 
     function saveCountToWorkspace({ rawCode, masterItem, physicalCount, requisitionQty, hasRequisition, overReasonQty, hasOverReason, overReasonType }) {
@@ -1596,7 +1600,7 @@
       const lockBadgeEl = document.getElementById('audit-evidence-lock-badge');
 
       if (isOver) {
-        if (titleEl) titleEl.textContent = 'ยืนยันสาเหตุสินค้าเกิน (ยังไม่ได้รับในเข้าระบบ / มีการเอาของมาคืน)';
+        if (titleEl) titleEl.textContent = 'ยืนยันสาเหตุสินค้าเกิน (ยังไม่ได้รับเข้าระบบ / มีการเอาของมาคืน)';
         if (descEl) descEl.textContent = 'ติ๊กช่องนี้เมื่อมีของเกินจากที่ ยังไม่ได้รับเข้าในระบบ หรือ ตัดสต็อกผิด';
         if (qtyLabelEl) qtyLabelEl.textContent = 'จำนวนที่ยังไม่ได้รับเข้า / คืนมา (ชิ้น)';
         if (overWrap) {
@@ -3496,10 +3500,65 @@
     // 10. MOBILE-TO-PC SECRET CODE LINKING (PeerJS WebRTC + QR Code)
     // =========================================================================
     const PEER_PREFIX = 'stockaudit-pair-v1-';
+    const PAIR_STORAGE_KEY = 'stockaudit_pair_state_v1';
     let hostPeer = null;
     let hostSecretCode = '';
     let hostConnectedClients = [];
     let hostClientSeq = 0;
+    let hostRetryTimer = null;
+    let clientReconnectTimer = null;
+    let isClientAutoReconnecting = false;
+    let manualClientDisconnect = false;
+
+    function savePairState(state) {
+      try {
+        localStorage.setItem(PAIR_STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function loadPairState() {
+      try {
+        const raw = localStorage.getItem(PAIR_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function clearPairState() {
+      try {
+        localStorage.removeItem(PAIR_STORAGE_KEY);
+      } catch (e) {}
+    }
+
+    function stopHostRetryTimer() {
+      if (hostRetryTimer) {
+        clearTimeout(hostRetryTimer);
+        hostRetryTimer = null;
+      }
+    }
+
+    function stopClientReconnectTimer() {
+      if (clientReconnectTimer) {
+        clearTimeout(clientReconnectTimer);
+        clientReconnectTimer = null;
+      }
+    }
+
+    function scheduleClientReconnect(targetCode) {
+      if (manualClientDisconnect) return;
+      const saved = loadPairState();
+      if (!saved || saved.role !== 'client' || saved.hostCode !== targetCode) return;
+      stopClientReconnectTimer();
+      isClientAutoReconnecting = true;
+      connectedHostCode = targetCode;
+      updatePairHeaderButton();
+      clientReconnectTimer = setTimeout(() => {
+        if (!manualClientDisconnect && !isRemoteClientConnected) {
+          connectToHostPeer(targetCode, true);
+        }
+      }, 2500);
+    }
 
     function pruneHostConnections() {
       const now = Date.now();
@@ -3546,6 +3605,12 @@
           statusEl.className = 'rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700';
           statusEl.textContent = `เชื่อมต่อมือถืออยู่ ${activeCount} เครื่อง — ช่วยกันสแกนนับพร้อมกันเข้าคอมเครื่องนี้ได้ทันที`;
         }
+      }
+
+      const disAllBtn = document.getElementById('btn-disconnect-host-all');
+      if (disAllBtn) {
+        if (hostSecretCode) disAllBtn.classList.remove('hidden');
+        else disAllBtn.classList.add('hidden');
       }
     }
 
@@ -3614,8 +3679,10 @@
       const uploadLbl = document.getElementById('btn-upload-excel-label');
       const uploadInp = document.getElementById('excel-upload-input');
 
+      const isClientPairedOrReconnecting = isRemoteClientConnected || isClientAutoReconnecting;
+
       if (uploadLbl && uploadInp) {
-        if (isRemoteClientConnected) {
+        if (isClientPairedOrReconnecting) {
           uploadInp.disabled = true;
           uploadLbl.className = 'h-9 px-3.5 rounded-lg bg-slate-100 border border-line text-xs font-semibold text-slate-400 inline-flex items-center gap-1.5 opacity-65 cursor-not-allowed';
           uploadLbl.title = 'กำลังเชื่อมมือถือกับคอมอยู่ กรุณาอัปโหลดไฟล์ Excel ที่ฝั่งคอมเท่านั้น';
@@ -3628,7 +3695,7 @@
 
       const clearBtn = document.getElementById('btn-clear-all-data');
       if (clearBtn) {
-        if (isRemoteClientConnected) {
+        if (isClientPairedOrReconnecting) {
           clearBtn.disabled = true;
           clearBtn.className = 'h-7 px-2.5 rounded-md bg-slate-100 border border-line text-[11px] font-medium text-slate-400 opacity-65 cursor-not-allowed transition-colors';
           clearBtn.title = 'กำลังเชื่อมมือถือกับคอมอยู่ สามารถกดล้างข้อมูล/คืนค่าได้ที่ฝั่งคอมเท่านั้น';
@@ -3645,6 +3712,10 @@
         dot.className = 'w-2 h-2 rounded-full bg-blue-500 animate-pulse';
         txt.textContent = `ส่งเข้าคอม (${connectedHostCode})`;
         btn.className = 'h-9 px-3 rounded-lg bg-blue-50 border border-blue-200 text-xs font-semibold text-blue-700 flex items-center gap-1.5 transition-colors cursor-pointer';
+      } else if (isClientAutoReconnecting && connectedHostCode) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+        txt.textContent = `กำลังเชื่อมคอม (${connectedHostCode})...`;
+        btn.className = 'h-9 px-3 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-700 flex items-center gap-1.5 transition-colors cursor-pointer';
       } else if (hostConnectedClients.length > 0) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
         txt.textContent = `มือถือเชื่อมแล้ว (${hostConnectedClients.length})`;
@@ -3661,8 +3732,11 @@
       if (!modal) return;
       modal.classList.remove('hidden');
       modal.classList.add('flex');
-      if (!hostSecretCode) {
-        initHostPeer(generateSixDigitCode());
+      if (isRemoteClientConnected || isClientAutoReconnecting) {
+        switchPairTab('client');
+      } else if (!hostSecretCode) {
+        const saved = loadPairState();
+        initHostPeer((saved && saved.role === 'host' && saved.code) ? saved.code : generateSixDigitCode());
       }
       updatePairHeaderButton();
     }
@@ -3710,17 +3784,54 @@
       }
     }
 
-    function regenerateHostSecretCode() {
-      initHostPeer(generateSixDigitCode());
+    function disconnectAllHostClients() {
+      stopHostRetryTimer();
+      hostConnectedClients.forEach((c) => {
+        if (c && c.open) {
+          try { c.send({ type: 'host_disconnect' }); } catch (e) {}
+        }
+        try { c.close(); } catch (e) {}
+      });
+      hostConnectedClients = [];
+      hostClientSeq = 0;
+      if (hostPeer) {
+        try { hostPeer.destroy(); } catch (e) {}
+        hostPeer = null;
+      }
+      hostSecretCode = '';
+      clearPairState();
+      const box = document.getElementById('pair-qrcode-box');
+      if (box) box.innerHTML = '';
+      const codeText = document.getElementById('pair-host-code-text');
+      if (codeText) codeText.textContent = '------';
+      const statusEl = document.getElementById('pair-host-status');
+      if (statusEl) {
+        statusEl.className = 'rounded-xl bg-slate-50 border border-line px-3 py-2 text-xs font-medium text-muted';
+        statusEl.textContent = 'ยกเลิกการเชื่อมต่อทั้งหมดแล้ว (ปิดหน้าต่างและเปิดใหม่เพื่อสร้างรหัส)';
+      }
+      updatePairHeaderButton();
+      renderHostConnectedClientsUI();
+      showToast('ยกเลิกการเชื่อมต่อมือถือทั้งหมดแล้ว', 'info');
     }
 
-    function initHostPeer(code) {
+    function regenerateHostSecretCode() {
+      hostConnectedClients.forEach((c) => {
+        if (c && c.open) {
+          try { c.send({ type: 'host_disconnect' }); } catch (e) {}
+        }
+        try { c.close(); } catch (e) {}
+      });
+      initHostPeer(generateSixDigitCode(), 0);
+    }
+
+    function initHostPeer(code, attempt = 0) {
       if (typeof Peer === 'undefined') {
         const st = document.getElementById('pair-host-status');
         if (st) st.textContent = 'ไม่พบไลบรารีเชื่อมต่อ (PeerJS) กรุณาตรวจสอบอินเทอร์เน็ต';
         return;
       }
 
+      stopHostRetryTimer();
       if (hostPeer) {
         try { hostPeer.destroy(); } catch (e) {}
         hostPeer = null;
@@ -3728,6 +3839,7 @@
       hostConnectedClients = [];
       hostClientSeq = 0;
       hostSecretCode = code;
+      savePairState({ role: 'host', code });
       renderHostQrCode(code);
       updatePairHeaderButton();
       renderHostConnectedClientsUI();
@@ -3870,6 +3982,10 @@
             if (deleted) {
               showToast(`${conn._saLabel || 'มือถือ'} ลบรายการ ${payload.fullCode} (บันทึกใน LOG แล้ว)`, 'info');
             }
+          } else if (payload.type === 'client_disconnect') {
+            const lbl = conn._saLabel || 'มือถือ';
+            removeThisClient();
+            showToast(`${lbl} กดยกเลิกการเชื่อมต่อแล้ว`, 'info');
           }
         });
 
@@ -3878,7 +3994,16 @@
 
       hostPeer.on('error', (err) => {
         if (err && err.type === 'unavailable-id') {
-          initHostPeer(generateSixDigitCode());
+          if (attempt < 10) {
+            if (statusEl) {
+              statusEl.className = 'rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-medium text-amber-700';
+              statusEl.textContent = `กำลังกู้คืนรหัสเดิม ${code} หลังรีหน้าเว็บ... (${attempt + 1})`;
+            }
+            stopHostRetryTimer();
+            hostRetryTimer = setTimeout(() => initHostPeer(code, attempt + 1), 1500);
+            return;
+          }
+          initHostPeer(generateSixDigitCode(), 0);
           return;
         }
         if (statusEl) {
@@ -3904,17 +4029,27 @@
       showToast('สแกน QR Code รหัสลับบนหน้าจอคอมได้เลย', 'info');
     }
 
-    function connectToHostPeer(targetCode) {
+    function connectToHostPeer(targetCode, isSilentReconnect = false) {
       if (typeof Peer === 'undefined') {
         showToast('ไม่พบไลบรารีเชื่อมต่อ (PeerJS)', 'error');
         return;
       }
 
+      manualClientDisconnect = false;
+      stopClientReconnectTimer();
+      connectedHostCode = targetCode;
+      savePairState({ role: 'client', hostCode: targetCode });
+
       const statusEl = document.getElementById('pair-client-status');
       const btnDis = document.getElementById('btn-disconnect-remote');
+      const codeInput = document.getElementById('pair-client-code-input');
+      if (codeInput && !codeInput.value) codeInput.value = targetCode;
+      if (btnDis) btnDis.classList.remove('hidden');
       if (statusEl) {
         statusEl.className = 'rounded-xl bg-blue-50 border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-700 text-center';
-        statusEl.textContent = `กำลังเชื่อมต่อเข้าคอมรหัส ${targetCode}...`;
+        statusEl.textContent = isSilentReconnect
+          ? `กำลังเชื่อมคอมรหัส ${targetCode} อีกครั้ง...`
+          : `กำลังเชื่อมต่อเข้าคอมรหัส ${targetCode}...`;
       }
 
       if (clientPeer) {
@@ -3928,21 +4063,32 @@
         remoteDataConn = conn;
 
         conn.on('open', () => {
+          stopClientReconnectTimer();
+          isClientAutoReconnecting = false;
           isRemoteClientConnected = true;
           connectedHostCode = targetCode;
+          savePairState({ role: 'client', hostCode: targetCode });
           updatePairHeaderButton();
           if (statusEl) {
             statusEl.className = 'rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 text-center';
             statusEl.textContent = `เชื่อมต่อคอมรหัส ${targetCode} สำเร็จ! เปิดกล้องสแกนส่งเข้าคอมได้เลย`;
           }
           if (btnDis) btnDis.classList.remove('hidden');
-          closePairingModal();
-          playBeep('success');
-          showToast(`เชื่อมต่อคอม ${targetCode} สำเร็จ! สแกนจากมือถือจะเด้งเข้าคอมทันที`, 'success');
+          if (!isSilentReconnect) {
+            closePairingModal();
+            playBeep('success');
+            showToast(`เชื่อมต่อคอม ${targetCode} สำเร็จ! รหัสจะไม่หลุดแม้รีหน้าเว็บ`, 'success');
+          } else {
+            showToast(`กู้คืนการเชื่อมต่อคอม ${targetCode} สำเร็จ`, 'success');
+          }
         });
 
         conn.on('data', (msg) => {
           if (!msg) return;
+          if (msg.type === 'host_disconnect') {
+            disconnectRemoteClient(true);
+            return;
+          }
           if (msg.type === 'sync_state') {
             applyRemoteSyncedState(msg);
             return;
@@ -4002,30 +4148,41 @@
 
         conn.on('close', () => {
           isRemoteClientConnected = false;
-          connectedHostCode = '';
           remoteDataConn = null;
-          updatePairHeaderButton();
-          if (btnDis) btnDis.classList.add('hidden');
-          if (statusEl) {
-            statusEl.className = 'rounded-xl bg-slate-50 border border-line px-3 py-2 text-xs font-medium text-muted text-center';
-            statusEl.textContent = 'ตัดการเชื่อมต่อจากคอมแล้ว';
+          if (!manualClientDisconnect) {
+            isClientAutoReconnecting = true;
+            updatePairHeaderButton();
+            if (statusEl) {
+              statusEl.className = 'rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-medium text-amber-700 text-center';
+              statusEl.textContent = `สัญญาณขาดชั่วคราว กำลังเชื่อมคอม ${targetCode} ใหม่อัตโนมัติ...`;
+            }
+            scheduleClientReconnect(targetCode);
           }
-          showToast('ตัดการเชื่อมต่อจากคอมพิวเตอร์แล้ว', 'warn');
         });
       });
 
       clientPeer.on('error', () => {
         isRemoteClientConnected = false;
-        updatePairHeaderButton();
-        if (statusEl) {
-          statusEl.className = 'rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700 text-center';
-          statusEl.textContent = `ไม่พบเครื่องคอมรหัส ${targetCode} กรุณาตรวจสอบรหัสลับอีกครั้ง`;
+        if (!manualClientDisconnect) {
+          isClientAutoReconnecting = true;
+          updatePairHeaderButton();
+          if (statusEl) {
+            statusEl.className = 'rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-medium text-amber-700 text-center';
+            statusEl.textContent = `รอคอมรหัส ${targetCode} กลับมาออนไลน์ (กำลังลองเชื่อมใหม่อัตโนมัติ)...`;
+          }
+          scheduleClientReconnect(targetCode);
         }
-        showToast(`เชื่อมต่อรหัส ${targetCode} ไม่สำเร็จ`, 'error');
       });
     }
 
-    function disconnectRemoteClient() {
+    function disconnectRemoteClient(triggeredByHost = false) {
+      manualClientDisconnect = true;
+      stopClientReconnectTimer();
+      isClientAutoReconnecting = false;
+      clearPairState();
+      if (!triggeredByHost && remoteDataConn && remoteDataConn.open) {
+        try { remoteDataConn.send({ type: 'client_disconnect' }); } catch (e) {}
+      }
       if (remoteDataConn) {
         try { remoteDataConn.close(); } catch (e) {}
       }
@@ -4042,9 +4199,11 @@
       const statusEl = document.getElementById('pair-client-status');
       if (statusEl) {
         statusEl.className = 'rounded-xl bg-slate-50 border border-line px-3 py-2 text-xs font-medium text-muted text-center';
-        statusEl.textContent = 'ยังไม่ได้เชื่อมต่อกับคอมพิวเตอร์';
+        statusEl.textContent = triggeredByHost
+          ? 'คอมยกเลิกการเชื่อมต่อแล้ว'
+          : 'ยังไม่ได้เชื่อมต่อกับคอมพิวเตอร์';
       }
-      showToast('ตัดการเชื่อมต่อเรียบร้อยแล้ว', 'info');
+      showToast(triggeredByHost ? 'คอมยกเลิกการเชื่อมต่อแล้ว' : 'ตัดการเชื่อมต่อเรียบร้อยแล้ว', 'info');
     }
 
     // Boot 100% empty workspace on initial load (waits for Excel / CSV upload)
@@ -4052,6 +4211,15 @@
       const restored = loadSavedAppState();
       if (!restored) {
         resetToCleanEmptyState();
+      }
+      const savedPair = loadPairState();
+      if (savedPair && savedPair.role === 'client' && savedPair.hostCode) {
+        isClientAutoReconnecting = true;
+        connectedHostCode = savedPair.hostCode;
+        updatePairHeaderButton();
+        connectToHostPeer(savedPair.hostCode, true);
+      } else if (savedPair && savedPair.role === 'host' && savedPair.code) {
+        initHostPeer(savedPair.code, 0);
       }
       focusScannerInput();
     });
